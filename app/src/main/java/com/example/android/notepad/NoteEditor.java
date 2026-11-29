@@ -31,6 +31,7 @@ import android.database.Cursor;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.AttributeSet;
@@ -38,7 +39,9 @@ import android.util.Log;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.EditText;
+import android.widget.TextView;
 
 /**
  * This Activity handles "editing" a note, where editing is responding to
@@ -62,7 +65,8 @@ public class NoteEditor extends Activity {
         new String[] {
             NotePad.Notes._ID,
             NotePad.Notes.COLUMN_NAME_TITLE,
-            NotePad.Notes.COLUMN_NAME_NOTE
+            NotePad.Notes.COLUMN_NAME_NOTE,
+            NotePad.Notes.COLUMN_NAME_CATEGORY
     };
 
     // A label for the saved state of the activity
@@ -79,6 +83,8 @@ public class NoteEditor extends Activity {
     private Cursor mCursor;
     private EditText mText;
     private String mOriginalContent;
+    private String mCategory = NotePad.Notes.CATEGORY_NONE;
+    private TextView[] mChipViews;
 
     /**
      * Defines a custom EditText View that draws lines between each line of text that is displayed.
@@ -230,6 +236,31 @@ public class NoteEditor extends Activity {
         // Gets a handle to the EditText in the the layout.
         mText = (EditText) findViewById(R.id.note);
 
+        mChipViews = new TextView[] {
+                (TextView) findViewById(R.id.chip_none),
+                (TextView) findViewById(R.id.chip_work),
+                (TextView) findViewById(R.id.chip_life),
+                (TextView) findViewById(R.id.chip_study),
+                (TextView) findViewById(R.id.chip_other)
+        };
+        String[] codes = new String[] {
+                NotePad.Notes.CATEGORY_NONE,
+                NotePad.Notes.CATEGORY_WORK,
+                NotePad.Notes.CATEGORY_LIFE,
+                NotePad.Notes.CATEGORY_STUDY,
+                NotePad.Notes.CATEGORY_OTHER
+        };
+        for (int i = 0; i < mChipViews.length; i++) {
+            final String code = codes[i];
+            mChipViews[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    mCategory = code;
+                    refreshChips();
+                }
+            });
+        }
+        refreshChips();
+
         /*
          * If this Activity had stopped previously, its state was written the ORIGINAL_CONTENT
          * location in the saved Instance state. This gets the state.
@@ -291,6 +322,13 @@ public class NoteEditor extends Activity {
             int colNoteIndex = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_NOTE);
             String note = mCursor.getString(colNoteIndex);
             mText.setTextKeepState(note);
+
+            int colCategoryIndex = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_CATEGORY);
+            if (colCategoryIndex >= 0) {
+                String category = mCursor.getString(colCategoryIndex);
+                mCategory = (category == null) ? NotePad.Notes.CATEGORY_NONE : category;
+                refreshChips();
+            }
 
             // Stores the original note text, to allow the user to revert changes.
             if (mOriginalContent == null) {
@@ -370,7 +408,7 @@ public class NoteEditor extends Activity {
                 // Creates a map to contain the new values for the columns
                 updateNote(text, null);
             } else if (mState == STATE_INSERT) {
-                updateNote(text, text);
+                updateNote(text, null);
                 mState = STATE_EDIT;
           }
         }
@@ -531,14 +569,17 @@ public class NoteEditor extends Activity {
 
             // If no title was provided as an argument, create one from the note text.
             if (title == null) {
-  
+
+                // Only the first line of the note is used as the title.
+                String firstLine = text.split("\n", 2)[0].trim();
+
                 // Get the note's length
-                int length = text.length();
+                int length = firstLine.length();
 
                 // Sets the title by getting a substring of the text that is 31 characters long
                 // or the number of characters in the note plus one, whichever is smaller.
-                title = text.substring(0, Math.min(30, length));
-  
+                title = firstLine.substring(0, Math.min(30, length));
+
                 // If the resulting length is more than 30 characters, chops off any
                 // trailing spaces
                 if (length > 30) {
@@ -557,6 +598,8 @@ public class NoteEditor extends Activity {
 
         // This puts the desired notes text into the map.
         values.put(NotePad.Notes.COLUMN_NAME_NOTE, text);
+
+        values.put(NotePad.Notes.COLUMN_NAME_CATEGORY, mCategory);
 
         /*
          * Updates the provider with the new values in the map. The ListView is updated
@@ -583,8 +626,50 @@ public class NoteEditor extends Activity {
      * This helper method cancels the work done on a note.  It deletes the note if it was
      * newly created, or reverts to the original text of the note i
      */
-    private final void cancelNote() {
-        if (mCursor != null) {
+    private void refreshChips() {
+        if (mChipViews == null) {
+            return;
+        }
+        String[] codes = new String[] {
+                NotePad.Notes.CATEGORY_NONE,
+                NotePad.Notes.CATEGORY_WORK,
+                NotePad.Notes.CATEGORY_LIFE,
+                NotePad.Notes.CATEGORY_STUDY,
+                NotePad.Notes.CATEGORY_OTHER
+        };
+        float radius = getResources().getDisplayMetrics().density * 16;
+        for (int i = 0; i < mChipViews.length; i++) {
+            boolean selected = codes[i].equals(mCategory);
+            GradientDrawable background = new GradientDrawable();
+            background.setCornerRadius(radius);
+            if (selected) {
+                background.setColor(categoryColor(codes[i]));
+                mChipViews[i].setTextColor(getResources().getColor(R.color.white));
+            } else {
+                background.setColor(getResources().getColor(R.color.chip_background));
+                mChipViews[i].setTextColor(getResources().getColor(R.color.text_secondary));
+            }
+            mChipViews[i].setBackgroundDrawable(background);
+        }
+    }
+
+    private int categoryColor(String code) {
+        if (NotePad.Notes.CATEGORY_WORK.equals(code)) {
+            return getResources().getColor(R.color.category_work);
+        }
+        if (NotePad.Notes.CATEGORY_LIFE.equals(code)) {
+            return getResources().getColor(R.color.category_life);
+        }
+        if (NotePad.Notes.CATEGORY_STUDY.equals(code)) {
+            return getResources().getColor(R.color.category_study);
+        }
+        if (NotePad.Notes.CATEGORY_OTHER.equals(code)) {
+            return getResources().getColor(R.color.category_other);
+        }
+        return getResources().getColor(R.color.category_none_selected);
+    }
+
+    private final void cancelNote() {        if (mCursor != null) {
             if (mState == STATE_EDIT) {
                 // Put the original note text back into the database
                 mCursor.close();

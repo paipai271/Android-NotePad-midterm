@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page_background">#EEF0F4</color>
+    <color name="card_background">#FFFFFF</color>
+    <color name="card_stroke">#EDEEF2</color>
+    <color name="text_primary">#1F2329</color>
+    <color name="text_secondary">#8A9099</color>
+    <color name="accent">#2F6FED</color>
+    <color name="label_background">#EEF2FD</color>
+    <color name="category_work">#4A7DFF</color>
+    <color name="category_life">#34C759</color>
+    <color name="category_study">#FF9500</color>
+    <color name="category_other">#AF52DE</color>
+    <color name="category_none">#C9CDD4</color>
+    <color name="category_none_selected">#8A9099</color>
+    <color name="chip_background">#F1F3F7</color>
+    <color name="divider">#EDEEF2</color>
+    <color name="white">#FFFFFF</color>
+</resources>

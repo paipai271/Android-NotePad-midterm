@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.DarkActionBar">
+        <item name="android:actionBarStyle">@style/AppThemeActionBar</item>
+        <item name="android:actionBarWidgetTheme">@android:style/Theme.DeviceDefault</item>
+        <item name="android:windowBackground">@color/page_background</item>
+    </style>
+
+    <style name="AppThemeActionBar" parent="@android:style/Widget.DeviceDefault.ActionBar.Solid">
+        <item name="android:background">@color/accent</item>
+        <item name="android:titleTextStyle">@style/AppThemeActionBarTitle</item>
+    </style>
+
+    <style name="AppThemeActionBarTitle" parent="@android:style/TextAppearance.DeviceDefault.Widget.ActionBar.Title">
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">19sp</item>
+    </style>
+
+    <style name="AppThemeEditor" parent="@style/AppTheme">
+        <item name="android:windowBackground">@color/card_background</item>
+    </style>
+
+</resources>

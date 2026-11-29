@@ -12,4 +12,12 @@
           android:icon="@drawable/ic_menu_compose"
           android:title="@string/menu_paste"
           android:alphabeticShortcut='p' />
+    <!--  Search item: shows a magnifier in the action bar and expands into a SearchView
+          with an input field when pressed. -->
+    <item android:id="@+id/menu_search"
+          android:icon="@android:drawable/ic_menu_search"
+          android:title="@string/menu_search"
+          android:alphabeticShortcut='s'
+          android:actionViewClass="android.widget.SearchView"
+          android:showAsAction="always|collapseActionView" />
 </menu>

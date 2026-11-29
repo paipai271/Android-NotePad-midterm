@@ -30,6 +30,14 @@
     <string name="menu_revert">Revert changes</string>
     <string name="menu_copy">Copy</string>
     <string name="menu_paste">Paste</string>
+    <string name="menu_search">Search</string>
+    <string name="search_hint">Search title or content</string>
+    <string name="category_none">未分类</string>
+    <string name="category_work">工作</string>
+    <string name="category_life">生活</string>
+    <string name="category_study">学习</string>
+    <string name="category_other">其他</string>
+    <string name="filter_all">全部</string>
 
     <string name="button_ok">OK</string>
     <string name="text_title">Title:</string>

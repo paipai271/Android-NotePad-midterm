@@ -25,9 +25,13 @@ import android.content.ComponentName;
 import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
+import android.database.ContentObserver;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
 import android.util.Log;
 import android.view.ContextMenu;
 import android.view.Menu;
@@ -38,6 +42,11 @@ import android.view.ContextMenu.ContextMenuInfo;
 import android.widget.AdapterView;
 import android.widget.ListView;
 import android.widget.SimpleCursorAdapter;
+import android.widget.TextView;
+import android.widget.SearchView;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
 
 
 /**
@@ -61,10 +70,34 @@ public class NotesList extends ListActivity {
     private static final String[] PROJECTION = new String[] {
             NotePad.Notes._ID, // 0
             NotePad.Notes.COLUMN_NAME_TITLE, // 1
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, // 2
+            NotePad.Notes.COLUMN_NAME_CATEGORY, // 3
     };
 
     /** The index of the title column */
     private static final int COLUMN_INDEX_TITLE = 1;
+
+    private static final int COLUMN_INDEX_MODIFIED = 2;
+
+    private static final int COLUMN_INDEX_CATEGORY = 3;
+
+    private static final SimpleDateFormat MODIFIED_DATE_FORMAT =
+            new SimpleDateFormat("yyyy-MM-dd HH:mm");
+
+    private SimpleCursorAdapter mAdapter;
+
+    private String mCurrentQuery = "";
+
+    private String mSelectedCategory = null;
+
+    private TextView[] mFilterViews;
+
+    private final ContentObserver mObserver = new ContentObserver(new Handler()) {
+        @Override
+        public void onChange(boolean selfChange) {
+            doSearch(mCurrentQuery);
+        }
+    };
 
     /**
      * onCreate is called when Android starts this Activity from scratch.
@@ -75,6 +108,8 @@ public class NotesList extends ListActivity {
 
         // The user does not need to hold down the key to use menu shortcuts.
         setDefaultKeyMode(DEFAULT_KEYS_SHORTCUT);
+
+        setContentView(R.layout.notes_list);
 
         /* If no data is given in the Intent that started this Activity, then this Activity
          * was started when the intent filter matched a MAIN action. We should use the default
@@ -96,18 +131,39 @@ public class NotesList extends ListActivity {
          */
         getListView().setOnCreateContextMenuListener(this);
 
-        /* Performs a managed query. The Activity handles closing and requerying the cursor
-         * when needed.
-         *
-         * Please see the introductory note about performing provider operations on the UI thread.
-         */
-        Cursor cursor = managedQuery(
-            getIntent().getData(),            // Use the default content URI for the provider.
-            PROJECTION,                       // Return the note ID and title for each note.
-            null,                             // No where clause, return all records.
-            null,                             // No where clause, therefore no where column values.
-            NotePad.Notes.DEFAULT_SORT_ORDER  // Use the default sort order.
-        );
+        ListView listView = getListView();
+        listView.setBackgroundColor(getResources().getColor(R.color.page_background));
+        listView.setCacheColorHint(Color.TRANSPARENT);
+        listView.setDivider(null);
+        listView.setDividerHeight(0);
+
+        mFilterViews = new TextView[] {
+                (TextView) findViewById(R.id.filter_all),
+                (TextView) findViewById(R.id.filter_none),
+                (TextView) findViewById(R.id.filter_work),
+                (TextView) findViewById(R.id.filter_life),
+                (TextView) findViewById(R.id.filter_study),
+                (TextView) findViewById(R.id.filter_other)
+        };
+        String[] filterCodes = new String[] {
+                null,
+                NotePad.Notes.CATEGORY_NONE,
+                NotePad.Notes.CATEGORY_WORK,
+                NotePad.Notes.CATEGORY_LIFE,
+                NotePad.Notes.CATEGORY_STUDY,
+                NotePad.Notes.CATEGORY_OTHER
+        };
+        for (int i = 0; i < mFilterViews.length; i++) {
+            final String code = filterCodes[i];
+            mFilterViews[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    mSelectedCategory = code;
+                    refreshFilters();
+                    doSearch(mCurrentQuery);
+                }
+            });
+        }
+        refreshFilters();
 
         /*
          * The following two arrays create a "map" between columns in the cursor and view IDs
@@ -117,25 +173,84 @@ public class NotesList extends ListActivity {
          * value will appear in the ListView.
          */
 
-        // The names of the cursor columns to display in the view, initialized to the title column
-        String[] dataColumns = { NotePad.Notes.COLUMN_NAME_TITLE } ;
+        // The names of the cursor columns to display in the view: the title and the
+        // modification date of each note.
+        String[] dataColumns = {
+                NotePad.Notes.COLUMN_NAME_TITLE,
+                NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,
+                NotePad.Notes.COLUMN_NAME_CATEGORY
+        } ;
 
-        // The view IDs that will display the cursor columns, initialized to the TextView in
-        // noteslist_item.xml
-        int[] viewIDs = { android.R.id.text1 };
+        // The view IDs that will display the cursor columns, initialized to the two TextViews
+        // in noteslist_item.xml
+        int[] viewIDs = { android.R.id.text1, android.R.id.text2, R.id.category_label };
 
         // Creates the backing adapter for the ListView.
-        SimpleCursorAdapter adapter
+        mAdapter
             = new SimpleCursorAdapter(
                       this,                             // The Context for the ListView
                       R.layout.noteslist_item,          // Points to the XML for a list item
-                      cursor,                           // The cursor to get items from
+                      null,
                       dataColumns,
                       viewIDs
               );
 
+        mAdapter.setViewBinder(new SimpleCursorAdapter.ViewBinder() {
+            @Override
+            public boolean setViewValue(View view, Cursor cursor, int columnIndex) {
+                if (columnIndex == COLUMN_INDEX_MODIFIED) {
+                    long modified = cursor.getLong(columnIndex);
+                    ((TextView) view).setText(
+                            MODIFIED_DATE_FORMAT.format(new Date(modified)));
+                    return true;
+                }
+                if (columnIndex == COLUMN_INDEX_CATEGORY) {
+                    String category = cursor.getString(columnIndex);
+                    if (category == null) {
+                        category = NotePad.Notes.CATEGORY_NONE;
+                    }
+                    TextView label = (TextView) view;
+                    View bar = findCategoryBar(label);
+                    if (bar != null) {
+                        GradientDrawable barBackground = new GradientDrawable();
+                        barBackground.setCornerRadius(
+                                getResources().getDisplayMetrics().density * 2);
+                        barBackground.setColor(getResources().getColor(categoryColor(category)));
+                        bar.setBackgroundDrawable(barBackground);
+                    }
+                    if (NotePad.Notes.CATEGORY_NONE.equals(category)) {
+                        label.setVisibility(View.GONE);
+                    } else {
+                        label.setVisibility(View.VISIBLE);
+                        label.setText(categoryName(category));
+                        label.setTextColor(getResources().getColor(categoryColor(category)));
+                    }
+                    return true;
+                }
+                return false;
+            }
+        });
+
         // Sets the ListView's adapter to be the cursor adapter that was just created.
-        setListAdapter(adapter);
+        setListAdapter(mAdapter);
+
+        doSearch(null);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        getContentResolver().registerContentObserver(
+                getIntent().getData(), true, mObserver);
+        doSearch(mCurrentQuery);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+
+        getContentResolver().unregisterContentObserver(mObserver);
     }
 
     /**
@@ -157,6 +272,23 @@ public class NotesList extends ListActivity {
         MenuInflater inflater = getMenuInflater();
         inflater.inflate(R.menu.list_options_menu, menu);
 
+        MenuItem searchItem = menu.findItem(R.id.menu_search);
+        SearchView searchView = (SearchView) searchItem.getActionView();
+        searchView.setQueryHint(getString(R.string.search_hint));
+        searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+            @Override
+            public boolean onQueryTextSubmit(String query) {
+                doSearch(query);
+                return true;
+            }
+
+            @Override
+            public boolean onQueryTextChange(String newText) {
+                doSearch(newText);
+                return true;
+            }
+        });
+
         // Generate any additional actions that can be performed on the
         // overall list.  In a normal install, there are no additional
         // actions found here, but this allows other applications to extend
@@ -167,6 +299,117 @@ public class NotesList extends ListActivity {
                 new ComponentName(this, NotesList.class), null, intent, 0, null);
 
         return super.onCreateOptionsMenu(menu);
+    }
+
+    private void doSearch(String keyword) {
+        String trimmed = (keyword == null) ? "" : keyword.trim();
+        mCurrentQuery = trimmed;
+
+        String selection = null;
+        String[] selectionArgs = null;
+
+        String keywordSelection = null;
+        String like = "%" + trimmed + "%";
+        if (trimmed.length() > 0) {
+            keywordSelection = NotePad.Notes.COLUMN_NAME_TITLE + " LIKE ? OR "
+                    + NotePad.Notes.COLUMN_NAME_NOTE + " LIKE ?";
+        }
+
+        if (keywordSelection != null && mSelectedCategory != null) {
+            selection = "(" + keywordSelection + ") AND "
+                    + NotePad.Notes.COLUMN_NAME_CATEGORY + " = ?";
+            selectionArgs = new String[] { like, like, mSelectedCategory };
+        } else if (keywordSelection != null) {
+            selection = keywordSelection;
+            selectionArgs = new String[] { like, like };
+        } else if (mSelectedCategory != null) {
+            selection = NotePad.Notes.COLUMN_NAME_CATEGORY + " = ?";
+            selectionArgs = new String[] { mSelectedCategory };
+        }
+
+        Cursor cursor = getContentResolver().query(
+                getIntent().getData(),
+                PROJECTION,
+                selection,
+                selectionArgs,
+                NotePad.Notes.DEFAULT_SORT_ORDER);
+
+        if (mAdapter != null && cursor != null) {
+            mAdapter.changeCursor(cursor);
+        }
+    }
+
+    private void refreshFilters() {
+        if (mFilterViews == null) {
+            return;
+        }
+        String[] filterCodes = new String[] {
+                null,
+                NotePad.Notes.CATEGORY_NONE,
+                NotePad.Notes.CATEGORY_WORK,
+                NotePad.Notes.CATEGORY_LIFE,
+                NotePad.Notes.CATEGORY_STUDY,
+                NotePad.Notes.CATEGORY_OTHER
+        };
+        float radius = getResources().getDisplayMetrics().density * 16;
+        for (int i = 0; i < mFilterViews.length; i++) {
+            String code = filterCodes[i];
+            boolean selected = (code == null) ? (mSelectedCategory == null)
+                    : code.equals(mSelectedCategory);
+            GradientDrawable background = new GradientDrawable();
+            background.setCornerRadius(radius);
+            if (selected) {
+                if (code == null) {
+                    background.setColor(getResources().getColor(R.color.accent));
+                } else {
+                    background.setColor(getResources().getColor(categoryColor(code)));
+                }
+                mFilterViews[i].setTextColor(getResources().getColor(R.color.white));
+            } else {
+                background.setColor(getResources().getColor(R.color.chip_background));
+                mFilterViews[i].setTextColor(getResources().getColor(R.color.text_secondary));
+            }
+            mFilterViews[i].setBackgroundDrawable(background);
+        }
+    }
+
+    private View findCategoryBar(TextView label) {
+        View row = (View) label.getParent();
+        View inner = (row == null) ? null : (View) row.getParent();
+        View item = (inner == null) ? null : (View) inner.getParent();
+        return (item == null) ? null : item.findViewById(R.id.category_bar);
+    }
+
+    private int categoryColor(String code) {
+        if (NotePad.Notes.CATEGORY_WORK.equals(code)) {
+            return R.color.category_work;
+        }
+        if (NotePad.Notes.CATEGORY_LIFE.equals(code)) {
+            return R.color.category_life;
+        }
+        if (NotePad.Notes.CATEGORY_STUDY.equals(code)) {
+            return R.color.category_study;
+        }
+        if (NotePad.Notes.CATEGORY_OTHER.equals(code)) {
+            return R.color.category_other;
+        }
+        return R.color.category_none;
+    }
+
+    private String categoryName(String code) {
+        if (NotePad.Notes.CATEGORY_WORK.equals(code)) {
+            return getString(R.string.category_work);
+        }
+        if (NotePad.Notes.CATEGORY_LIFE.equals(code)) {
+            return getString(R.string.category_life);
+        }
+        if (NotePad.Notes.CATEGORY_STUDY.equals(code)) {
+            return getString(R.string.category_study);
+        }
+        if (NotePad.Notes.CATEGORY_OTHER.equals(code)) {
+            return getString(R.string.category_other);
+        }
+        return getString(R.string.category_none);
     }
 
     @Override
